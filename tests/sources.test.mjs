@@ -15,9 +15,9 @@ async function temporary(fn){const directory=await mkdtemp(path.join(os.tmpdir()
 const preset=id=>SOURCE_PRESETS.find(s=>s.id===id);
 const response=html=>new Response(html,{headers:{'content-type':'text/html; charset=utf-8'}});
 
-test('36 источников без повторов и частных приглашений, 20 новых с явным способом проверки адреса',()=>{
- assert.equal(SOURCE_PRESETS.length,36);assert.equal(SOURCE_PRESETS.filter(s=>s.addressCheckedOn==='2026-12-01').length,20);assert.equal(SOURCE_PRESETS.filter(s=>s.enabled).length,34);
- assert.equal(new Set(SOURCE_PRESETS.map(s=>s.id)).size,36);assert.equal(new Set(SOURCE_PRESETS.map(s=>s.url)).size,36);
+test('52 источника без повторов и частных приглашений, 36 адресов с явным способом проверки',()=>{
+ assert.equal(SOURCE_PRESETS.length,52);assert.equal(SOURCE_PRESETS.filter(s=>s.addressCheckedOn==='2026-12-01').length,36);assert.equal(SOURCE_PRESETS.filter(s=>s.enabled).length,50);
+ assert.equal(new Set(SOURCE_PRESETS.map(s=>s.id)).size,SOURCE_PRESETS.length);assert.equal(new Set(SOURCE_PRESETS.map(s=>s.url)).size,SOURCE_PRESETS.length);
  for(const source of SOURCE_PRESETS){assert.ok(validateSource(source));assert.ok(allowedURL(source.url,source));assert.ok(source.group);if(source.kind==='telegram')assert.equal(parseChannel(source.url).channel,source.channel);}
  assert.equal(preset('tg-futuretoday-it').enabled,false);assert.equal(preset('web-mts-start').enabled,false);assert.match(preset('web-mts-start').accessNote,/403/);
 });
@@ -25,7 +25,7 @@ test('36 источников без повторов и частных приг
 test('добавление источников не включает старые выключатели и сохраняет свои каналы и метаданные',()=>temporary(async directory=>{
  const old=preset('tg-sberstudent'),custom=parseChannel('my_own_channel');
  await writeFile(path.join(directory,'collector.json'),JSON.stringify({version:1,sources:[{id:old.id,kind:'telegram',name:old.name,channel:old.channel,url:old.url,enabled:false},custom],candidates:[],publishedEvents:[]}));
- const state=await createStore(directory).read();assert.equal(state.sources.length,37);assert.equal(state.sources.find(s=>s.id===old.id).enabled,false);assert.equal(state.sources.find(s=>s.id===old.id).group,'Стажировки');assert.equal(state.sources.find(s=>s.id===old.id).addressCheckedOn,'2026-12-01');assert.ok(state.sources.some(s=>s.channel==='my_own_channel'));assert.equal(state.sources.find(s=>s.id==='web-mts-start').enabled,false);
+ const state=await createStore(directory).read();assert.equal(state.sources.length,SOURCE_PRESETS.length+1);assert.equal(state.sources.find(s=>s.id===old.id).enabled,false);assert.equal(state.sources.find(s=>s.id===old.id).group,'Стажировки');assert.equal(state.sources.find(s=>s.id===old.id).addressCheckedOn,'2026-12-01');assert.ok(state.sources.some(s=>s.channel==='my_own_channel'));assert.equal(state.sources.find(s=>s.id==='web-mts-start').enabled,false);
 }));
 
 test('узкие списки стажировок читают заголовки без слова «стажировка» и не идут на соседние сайты',()=>{
@@ -57,7 +57,7 @@ test('расширенный сбор импортирует разные ист
 }));
 
 test('после расширения можно добавить собственный канал; лимит 100 проверяется отдельно от старого 25',()=>temporary(async directory=>{
- const store=createStore(directory),collector=createCollector(store);await collector.addSource('additional_channel');assert.equal((await store.read()).sources.length,37);
+ const store=createStore(directory),collector=createCollector(store);await collector.addSource('additional_channel');assert.equal((await store.read()).sources.length,SOURCE_PRESETS.length+1);
  await assert.rejects(collector.addSource('additional_channel'),/уже добавлен/);
  await store.transaction(data=>{while(data.sources.length<MAX_SOURCES)data.sources.push(parseChannel('extra_channel_'+data.sources.length));});await assert.rejects(collector.addSource('one_more_channel'),/100/);
 }));
@@ -67,3 +67,26 @@ test('панель фильтрует каналы, сайты, направле
  const list=filterSourceList(SOURCE_PRESETS,{kind:'telegram',group:'Гранты и стипендии'});assert.equal(list.length,4);assert.ok(list.every(s=>s.kind==='telegram'));
  assert.equal(filterSourceList([{...preset('web-futuretoday'),status:'error'},preset('web-hacklist')],{state:'error'}).length,1);
 });
+
+test('источники вне ИТ распознают литературные и творческие опен-коллы, науку и социальные объявления',()=>{
+ const added=SOURCE_PRESETS.filter(s=>s.nonITFocus);assert.equal(added.length,16);assert.ok(added.every(s=>s.enabled));assert.ok(new Set(added.map(s=>s.group)).size>=7);
+ const samples=[
+  ['tg-art-competitions','Опен-колл для художников','Приём портфолио в творческую резиденцию до 12 декабря 2026 года. Приглашаем студентов представить свои рисунки.','Творчество и дизайн'],
+  ['tg-literary-competitions','Литературная резиденция','Приглашаем авторов, студентов и переводчиков. Приём портфолио до 20 декабря 2026 года.','Общество и гуманитарные науки'],
+  ['tg-biomolecula','Конкурс научных иллюстраций','Студенты-медики и биологи могут подать заявку до 18 декабря 2026 года. Программа включает научные статьи и инфографику.','Инженерия и наука'],
+  ['tg-dobro','Грант на социальный проект','Приём заявок до 22 декабря 2026 года. Студенты и волонтёры представляют инициативы для жителей города.','Общество и гуманитарные науки']
+ ];
+ for(const[id,title,text,category]of samples){const source=preset(id),candidate=candidateFromText({title,text,url:source.url.replace('/s/','/')+'/100'},source,now);assert.ok(candidate,title);assert.equal(candidate.category,category);assert.equal(candidate.status,'pending');assert.notEqual(candidate.type,'Стажировка');}
+ const creative=preset('tg-tavrida');assert.ok(candidateFromText({title:'Open call for artists',text:'Apply with your portfolio. Students are welcome.',url:'https://t.me/tavrida_art/123'},creative,now));
+ assert.equal(candidateFromText({title:'Опен-колл',text:'Приём портфолио до 1 ноября 2026 года.',url:'https://t.me/art_konkursy/12'},preset('tg-art-competitions'),now),null);
+ const generic=candidateFromText({title:'Стажировка для студентов',text:'Набор в программу подготовки кадров. Приём заявок открыт.',url:'https://t.me/general/12'},parseChannel('general'),now);assert.ok(generic);assert.notEqual(generic.category,'ИТ и технологии');
+});
+
+test('новый каталог Б1 извлекает стажировки в налогах и сохраняет ограничение своего домена',()=>temporary(async directory=>{
+ const source=preset('web-b1-intern'),listing='<a href="/vacancies/internship/tax-trainee/">Стажёр в налоговое консультирование</a><a href="https://other.example/vacancies/internship/trainee/">Стажёр</a><a href="/vacancies/experienced/">Менеджер с опытом</a>';
+ const links=discoverWebsiteLinks(listing,source);assert.equal(links.length,1);assert.equal(links[0].url,'https://b1.ru/vacancies/internship/tax-trainee');
+ const store=createStore(directory);await store.transaction(data=>{for(const s of data.sources)s.enabled=s.id===source.id;});
+ const collector=createCollector(store,{now:()=>now,fetchImpl:async url=>url===source.url?response(listing):response('<main><h1>Стажёр в налоговое консультирование</h1><p>Приглашаем студентов юридических и экономических направлений. Оплачиваемая стажировка, от 20 часов в неделю. Приём заявок до 16 декабря 2026 года.</p></main>')});
+ const summary=await collector.run(),data=await store.read();assert.equal(summary.checked,1);assert.equal(summary.added,1);assert.equal(data.candidates[0].type,'Стажировка');assert.equal(data.candidates[0].category,'Бизнес и маркетинг');assert.equal(data.candidates[0].minHours,20);assert.equal(data.publishedEvents.length,0);
+ const reloaded=(await createStore(directory).read()).sources.find(s=>s.id==='tg-art-competitions');assert.equal(reloaded.nonITFocus,true);assert.equal(reloaded.categoryHint,'Творчество и дизайн');assert.equal(reloaded.enabled,false);
+}));
