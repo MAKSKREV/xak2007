@@ -122,3 +122,4 @@ npm test
 
 `dist/app.js` — навигация и каталог; `dist/recommendations.js` — объяснимый подбор; `dist/account-ui.js` — вход и серверные операции; `dist/community-ui.js` — профили, команды и отклики; `community/` — серверная база и права; `collector/` — сбор и модерация; `server.mjs` — HTTP API; `scripts/export.mjs` — автономный HTML.
 # xak2007
+# xak2007

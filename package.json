@@ -1,0 +1,14 @@
+{
+  "name": "vne-pary",
+  "version": "7.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "collect": "node collector/cli.mjs",
+    "portable": "node scripts/export.mjs",
+    "test": "node scripts/export.mjs && node --test tests/*.test.mjs",
+    "check": "node --check dist/app.js && node --check dist/community.js && node --check dist/community-ui.js && node --check dist/core.js && node --check dist/data.js && node --check dist/collector-ui.js && node --check collector/parser.mjs && node --check collector/collector.mjs && node --check server.mjs && node --check dist/account-ui.js && node --check dist/recommendations.js && node --check community/service.mjs && node --check community/store.mjs && node --check dist/source-presets.js && node --check collector/sources.mjs"
+  }
+}
